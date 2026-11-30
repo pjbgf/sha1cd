@@ -135,35 +135,25 @@ func checkCollision(
 	h *[shared.WordBuffers]uint32,
 	mask uint32,
 ) bool {
-	if mask != 0 {
-		dvs := ubc.SHA1_dvs()
+	dvs := ubc.SHA1_dvs()
 
-		for i := 0; dvs[i].DvType != 0; i++ {
-			if (mask & ((uint32)(1) << uint32(dvs[i].MaskB))) != 0 {
-				var csState *[shared.WordBuffers]uint32
-				switch dvs[i].TestT {
-				case 58:
-					csState = &cs[1]
-				case 65:
-					csState = &cs[2]
-				case 0:
-					csState = &cs[0]
-				default:
-					panic(fmt.Sprintf("dvs data is trying to use a testT that isn't available: %d", dvs[i].TestT))
-				}
+	// Walk the set bits rather than the table, whose entries are indexed
+	// by their mask bit, so that only the candidates are read.
+	for rest := mask; rest != 0; rest &= rest - 1 {
+		dv := &dvs[bits.TrailingZeros32(rest)]
+		var csState *[shared.WordBuffers]uint32
+		switch dv.TestT {
+		case 58:
+			csState = &cs[1]
+		case 65:
+			csState = &cs[2]
+		default:
+			panic(fmt.Sprintf("dvs data is trying to use a testT that isn't available: %d", dv.TestT))
+		}
 
-				col := hasCollided(
-					dvs[i].TestT, // testT is the step number
-					// m2 is a secondary message created XORing with
-					// ubc's DM prior to the SHA recompression step.
-					m1, &dvs[i].Dm,
-					csState,
-					h)
-
-				if col {
-					return true
-				}
-			}
+		// The partner block is m1 XOR the DV's message difference.
+		if hasCollided(dv.TestT, m1, &dv.Dm, csState, h) {
+			return true
 		}
 	}
 	return false
@@ -227,42 +217,4 @@ func hasCollided(step uint32, m1, dm *[shared.Rounds]uint32,
 	}
 
 	return ((ihv[0]+a)^h[0])|((ihv[1]+b)^h[1])|((ihv[2]+c)^h[2])|((ihv[3]+d)^h[3])|((ihv[4]+e)^h[4]) == 0
-}
-
-// rectifyCompressionState fixes the compression state when using the
-// SIMD implementations.
-//
-// Due to the way that hardware acceleration works, the rounds
-// are executed 4 at a time. Therefore, the state for cs58 and cs65
-// are not available directly through the assembly logic. The states
-// returned are for cs56 and cs64. This function updates indexes 1 and 2
-// of cs to contain the respective CS values for rounds 58 and 65.
-//
-//go:nosplit
-func rectifyCompressionState(
-	m1 *[shared.Rounds]uint32,
-	cs *[shared.PreStepState][shared.WordBuffers]uint32,
-) {
-	if cs == nil {
-		return
-	}
-
-	// The words are loaded and stored one at a time. Passing [5]uint32 values
-	// around made the compiler reload them with wider moves than they were
-	// stored with, which stalled on store forwarding each time.
-
-	// Advance cs[1] from the state before step 56 to the one before step 58.
-	a, b, c, d, e := cs[1][0], cs[1][1], cs[1][2], cs[1][3], cs[1][4]
-	for i := 56; i < 58; i++ {
-		f := ((b | c) & d) | (b & c)
-		t := bits.RotateLeft32(a, 5) + f + e + m1[i] + shared.K2
-		a, b, c, d, e = t, a, bits.RotateLeft32(b, 30), c, d
-	}
-	cs[1][0], cs[1][1], cs[1][2], cs[1][3], cs[1][4] = a, b, c, d, e
-
-	// Advance cs[2] from the state before step 64 to the one before step 65.
-	a, b, c, d, e = cs[2][0], cs[2][1], cs[2][2], cs[2][3], cs[2][4]
-	f := b ^ c ^ d
-	t := bits.RotateLeft32(a, 5) + f + e + m1[64] + shared.K3
-	cs[2][0], cs[2][1], cs[2][2], cs[2][3], cs[2][4] = t, a, bits.RotateLeft32(b, 30), c, d
 }
