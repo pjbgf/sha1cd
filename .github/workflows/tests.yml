@@ -11,6 +11,10 @@ on:
     - cron:  '0 0 * * *'
 
   workflow_dispatch:
+    inputs:
+      base:
+        description: Revision the benchmark job compares the dispatched ref against
+        default: origin/main
 
 permissions:
   contents: none
@@ -35,6 +39,41 @@ jobs:
       - name: Run Tests
         run: make test
       - run: make bench
+
+  benchmark:
+    # Compares the pull request against its base, or a dispatched ref against
+    # the base input, on the same runner, so the step summary shows the change
+    # rather than the difference between runners.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-24.04-arm and macos-latest cover the two arm64 cores the
+        # NEON and ARMv8 paths run on most: Neoverse and Apple silicon.
+        platform: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: stable
+      - name: Compare benchmarks against the base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          make bench-compare BASE="$BASE" | tee bench.txt
+          {
+            echo "### Benchmarks on $PLATFORM against $BASE"
+            echo '```'
+            cat bench.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   fuzz:
     strategy:
