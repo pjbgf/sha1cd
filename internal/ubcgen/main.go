@@ -373,6 +373,7 @@ func main() {
 	report := flag.Bool("report", false, "print plan costs for a range of budgets and exit")
 	scalarN := flag.Int("scalar", scalarBudget, "groups in the scalar prefix")
 	avx2N := flag.Int("avx2", avx2Budget, "groups in the AVX2 prefix")
+	neonN := flag.Int("neon", neonBudget, "groups in the NEON prefix")
 	flag.Parse()
 
 	m := newModel()
@@ -380,7 +381,7 @@ func main() {
 		for _, t := range []struct {
 			name  string
 			width int
-		}{{"scalar", 1}, {"avx2", 8}} {
+		}{{"scalar", 1}, {"avx2", 8}, {"neon", 4}} {
 			for _, b := range []int{0, 4, 8, 10, 12, 16, 20, 24, 32, 48, 64} {
 				p := solve(m, t.name, t.width, b)
 				fmt.Printf("%-7s budget %3d: groups %3d survivors %8.4f tail checks %7.4f\n",
@@ -392,19 +393,24 @@ func main() {
 
 	scalar := solve(m, "Scalar", 1, *scalarN)
 	avx2 := solve(m, "AVX2", 8, *avx2N)
-	for _, p := range []plan{scalar, avx2} {
+	neon := solve(m, "NEON", 4, *neonN)
+	for _, p := range []plan{scalar, avx2, neon} {
 		log.Printf("%s: %d groups, survivors %.4f, tail checks %.4f", p.name, len(p.groups), p.surv, p.checks)
 	}
 
-	write(filepath.Join(*out, "ubc_generated.go"), emitGo(scalar, avx2), true)
+	write(filepath.Join(*out, "ubc_generated.go"), emitGo(scalar, avx2, neon), true)
 	write(filepath.Join(*out, "conds_generated_test.go"), emitConds(), true)
 	write(filepath.Join(*out, "dvmask_avx2_amd64.s"), emitAVX2(avx2), false)
+	write(filepath.Join(*out, "dvmask_neon_arm64.s"), emitNEON(neon), false)
 }
 
-// The budgets were measured on a Zen 5 core, as the ones that hashed fastest.
+// The scalar and AVX2 budgets were measured on a Zen 5 core, as the ones that
+// hashed fastest. The NEON budget was not measured on hardware. It leaves
+// about as many DVs standing as the AVX2 one, and matches what sha1dc ships.
 const (
 	scalarBudget = 32
 	avx2Budget   = 10
+	neonBudget   = 20
 )
 
 func write(path string, src []byte, gofmt bool) {
@@ -596,6 +602,69 @@ func emitAVX2(p plan) []byte {
 	NOTL AX
 	VZEROUPPER
 	MOVL AX, ret+8(FP)
+	RET
+`)
+	return b.Bytes()
+}
+
+// emitNEON writes the NEON prefix. A lane fails when the bit it tests,
+// XORed with the bit it expects, is set, which VCMTST turns into a full lane.
+// Go's assembler has no VBIC, so the DVs of failing lanes are ORed in and the
+// mask is inverted at the end, as in the AVX2 form.
+func emitNEON(p plan) []byte {
+	var b bytes.Buffer
+	b.WriteString(header)
+	b.WriteString("//go:build !noasm && gc && arm64\n\n#include \"textflag.h\"\n\n")
+	emitData(&b, "neonGroups", p.groups)
+	fmt.Fprintf(&b, "// func prefixNEON(W *[80]uint32) uint32\n//\n")
+	fmt.Fprintf(&b, "// Runs %d groups of 4 lanes, which leave %.4f DVs standing on average.\n", len(p.groups), p.surv)
+	b.WriteString("TEXT ·prefixNEON(SB), NOSPLIT, $0-12\n")
+	b.WriteString("\tMOVD W+0(FP), R0\n")
+	b.WriteString("\tMOVD $neonGroups<>(SB), R2\n")
+	accs := []string{"V8", "V9", "V10"}
+	for _, a := range accs {
+		fmt.Fprintf(&b, "\tVEOR %s.B16, %s.B16, %s.B16\n", a, a, a)
+	}
+	for n, g := range p.groups {
+		_, want, _ := groupConsts(g)
+		x, y := 4*g.start, 4*(g.start+g.shape.gap)
+		fmt.Fprintf(&b, "\n\t// group %d: W[%d+k] vs W[%d+k] >> %d\n", n, g.start, g.start+g.shape.gap, g.shape.shift)
+		fmt.Fprintf(&b, "\tVLD1.P 48(R2), [V2.S4, V3.S4, V4.S4]\n")
+		fmt.Fprintf(&b, "\tADD $%d, R0, R3\n", x)
+		fmt.Fprintf(&b, "\tVLD1 (R3), [V0.S4]\n")
+		if g.shape.gap == 0 {
+			fmt.Fprintf(&b, "\tVUSHR $%d, V0.S4, V1.S4\n", abs(g.shape.shift))
+		} else {
+			fmt.Fprintf(&b, "\tADD $%d, R0, R3\n", y)
+			fmt.Fprintf(&b, "\tVLD1 (R3), [V1.S4]\n")
+			switch {
+			case g.shape.shift > 0:
+				fmt.Fprintf(&b, "\tVUSHR $%d, V1.S4, V1.S4\n", g.shape.shift)
+			case g.shape.shift < 0:
+				fmt.Fprintf(&b, "\tVUSHR $%d, V0.S4, V0.S4\n", -g.shape.shift)
+			}
+		}
+		b.WriteString("\tVEOR V1.B16, V0.B16, V0.B16\n")
+		if !allZero(want) {
+			b.WriteString("\tVEOR V3.B16, V0.B16, V0.B16\n")
+		}
+		b.WriteString("\tVCMTST V2.S4, V0.S4, V0.S4\n")
+		b.WriteString("\tVAND V4.B16, V0.B16, V0.B16\n")
+		acc := accs[n%len(accs)]
+		fmt.Fprintf(&b, "\tVORR V0.B16, %s.B16, %s.B16\n", acc, acc)
+	}
+	b.WriteString(`
+	// OR the accumulators and their lanes together, and the DVs that are
+	// left are the ones no lane ruled out.
+	VORR V9.B16, V8.B16, V8.B16
+	VORR V10.B16, V8.B16, V8.B16
+	VMOV V8.D[0], R4
+	VMOV V8.D[1], R5
+	ORR R5, R4, R4
+	LSR $32, R4, R5
+	ORRW R5, R4, R4
+	MVNW R4, R4
+	MOVW R4, ret+8(FP)
 	RET
 `)
 	return b.Bytes()

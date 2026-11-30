@@ -12,7 +12,10 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math/bits"
 	"testing"
+
+	shared "github.com/pjbgf/sha1cd/internal"
 )
 
 type sha1Test struct {
@@ -295,4 +298,36 @@ func TestRectifyCompressionState(t *testing.T) {
 			}
 		})
 	}
+}
+
+// rectifyCompressionState fixes the compression state stored by the SIMD
+// implementations, for tests that compare it with the generic block.
+//
+// Due to the way that hardware acceleration works, the rounds
+// are executed 4 at a time. Therefore, the state for cs58 and cs65
+// are not available directly through the assembly logic. The states
+// returned are for cs56 and cs64. This function updates indexes 1 and 2
+// of cs to contain the respective CS values for rounds 58 and 65.
+func rectifyCompressionState(
+	m1 *[shared.Rounds]uint32,
+	cs *[shared.PreStepState][shared.WordBuffers]uint32,
+) {
+	if cs == nil {
+		return
+	}
+
+	// Advance cs[1] from the state before step 56 to the one before step 58.
+	a, b, c, d, e := cs[1][0], cs[1][1], cs[1][2], cs[1][3], cs[1][4]
+	for i := 56; i < 58; i++ {
+		f := ((b | c) & d) | (b & c)
+		t := bits.RotateLeft32(a, 5) + f + e + m1[i] + shared.K2
+		a, b, c, d, e = t, a, bits.RotateLeft32(b, 30), c, d
+	}
+	cs[1][0], cs[1][1], cs[1][2], cs[1][3], cs[1][4] = a, b, c, d, e
+
+	// Advance cs[2] from the state before step 64 to the one before step 65.
+	a, b, c, d, e = cs[2][0], cs[2][1], cs[2][2], cs[2][3], cs[2][4]
+	f := b ^ c ^ d
+	t := bits.RotateLeft32(a, 5) + f + e + m1[64] + shared.K3
+	cs[2][0], cs[2][1], cs[2][2], cs[2][3], cs[2][4] = t, a, bits.RotateLeft32(b, 30), c, d
 }

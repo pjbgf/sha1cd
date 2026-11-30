@@ -139,6 +139,7 @@ func TestTailSpansCoverTables(t *testing.T) {
 	}{
 		{"scalar", tailChecksScalar[:], &tailSpansScalar},
 		{"avx2", tailChecksAVX2[:], &tailSpansAVX2},
+		{"neon", tailChecksNEON[:], &tailSpansNEON},
 	}
 	for _, tb := range tables {
 		next := 0
