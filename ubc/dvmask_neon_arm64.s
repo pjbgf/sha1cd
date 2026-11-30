@@ -172,83 +172,11 @@ DATA neonGroups<>+656(SB)/4, $0x30110200
 DATA neonGroups<>+660(SB)/4, $0x60220800
 DATA neonGroups<>+664(SB)/4, $0xc0882000
 DATA neonGroups<>+668(SB)/4, $0x82108000
-DATA neonGroups<>+672(SB)/4, $0x00000040
-DATA neonGroups<>+676(SB)/4, $0x00000040
-DATA neonGroups<>+680(SB)/4, $0x00000040
-DATA neonGroups<>+684(SB)/4, $0x00000010
-DATA neonGroups<>+688(SB)/4, $0x00000000
-DATA neonGroups<>+692(SB)/4, $0x00000000
-DATA neonGroups<>+696(SB)/4, $0x00000000
-DATA neonGroups<>+700(SB)/4, $0x00000010
-DATA neonGroups<>+704(SB)/4, $0x00400000
-DATA neonGroups<>+708(SB)/4, $0x01000000
-DATA neonGroups<>+712(SB)/4, $0x04000000
-DATA neonGroups<>+716(SB)/4, $0x08000000
-DATA neonGroups<>+720(SB)/4, $0x00000001
-DATA neonGroups<>+724(SB)/4, $0x00000001
-DATA neonGroups<>+728(SB)/4, $0x00000001
-DATA neonGroups<>+732(SB)/4, $0x00000004
-DATA neonGroups<>+736(SB)/4, $0x00000001
-DATA neonGroups<>+740(SB)/4, $0x00000001
-DATA neonGroups<>+744(SB)/4, $0x00000001
-DATA neonGroups<>+748(SB)/4, $0x00000004
-DATA neonGroups<>+752(SB)/4, $0x00000001
-DATA neonGroups<>+756(SB)/4, $0x00000002
-DATA neonGroups<>+760(SB)/4, $0x00010004
-DATA neonGroups<>+764(SB)/4, $0x00040010
-DATA neonGroups<>+768(SB)/4, $0x20000000
-DATA neonGroups<>+772(SB)/4, $0x20000000
-DATA neonGroups<>+776(SB)/4, $0x00000040
-DATA neonGroups<>+780(SB)/4, $0x00000040
-DATA neonGroups<>+784(SB)/4, $0x20000000
-DATA neonGroups<>+788(SB)/4, $0x20000000
-DATA neonGroups<>+792(SB)/4, $0x00000000
-DATA neonGroups<>+796(SB)/4, $0x00000000
-DATA neonGroups<>+800(SB)/4, $0x00000224
-DATA neonGroups<>+804(SB)/4, $0x00000888
-DATA neonGroups<>+808(SB)/4, $0x00041000
-DATA neonGroups<>+812(SB)/4, $0x00004000
-DATA neonGroups<>+816(SB)/4, $0x00000008
-DATA neonGroups<>+820(SB)/4, $0x00000008
-DATA neonGroups<>+824(SB)/4, $0x00000010
-DATA neonGroups<>+828(SB)/4, $0x00000010
-DATA neonGroups<>+832(SB)/4, $0x00000000
-DATA neonGroups<>+836(SB)/4, $0x00000000
-DATA neonGroups<>+840(SB)/4, $0x00000000
-DATA neonGroups<>+844(SB)/4, $0x00000000
-DATA neonGroups<>+848(SB)/4, $0x08000000
-DATA neonGroups<>+852(SB)/4, $0x10000000
-DATA neonGroups<>+856(SB)/4, $0x22028000
-DATA neonGroups<>+860(SB)/4, $0x48080001
-DATA neonGroups<>+864(SB)/4, $0x00000000
-DATA neonGroups<>+868(SB)/4, $0x00000001
-DATA neonGroups<>+872(SB)/4, $0x00000001
-DATA neonGroups<>+876(SB)/4, $0x00000002
-DATA neonGroups<>+880(SB)/4, $0x00000000
-DATA neonGroups<>+884(SB)/4, $0x00000001
-DATA neonGroups<>+888(SB)/4, $0x00000001
-DATA neonGroups<>+892(SB)/4, $0x00000002
-DATA neonGroups<>+896(SB)/4, $0x00000000
-DATA neonGroups<>+900(SB)/4, $0x00400000
-DATA neonGroups<>+904(SB)/4, $0x01000000
-DATA neonGroups<>+908(SB)/4, $0x00000400
-DATA neonGroups<>+912(SB)/4, $0x00000002
-DATA neonGroups<>+916(SB)/4, $0x00000010
-DATA neonGroups<>+920(SB)/4, $0x00000010
-DATA neonGroups<>+924(SB)/4, $0x00000040
-DATA neonGroups<>+928(SB)/4, $0x00000002
-DATA neonGroups<>+932(SB)/4, $0x00000010
-DATA neonGroups<>+936(SB)/4, $0x00000010
-DATA neonGroups<>+940(SB)/4, $0x00000000
-DATA neonGroups<>+944(SB)/4, $0x00000400
-DATA neonGroups<>+948(SB)/4, $0x40000005
-DATA neonGroups<>+952(SB)/4, $0x8000000a
-DATA neonGroups<>+956(SB)/4, $0x00000040
-GLOBL neonGroups<>(SB), RODATA|NOPTR, $960
+GLOBL neonGroups<>(SB), RODATA|NOPTR, $672
 
 // func prefixNEON(W *[80]uint32) uint32
 //
-// Runs 20 groups of 4 lanes, which leave 0.2217 DVs standing on average.
+// Runs 14 groups of 4 lanes, which leave 0.5840 DVs standing on average.
 TEXT ·prefixNEON(SB), NOSPLIT, $0-12
 	MOVD W+0(FP), R0
 	MOVD $neonGroups<>(SB), R2
@@ -419,80 +347,6 @@ TEXT ·prefixNEON(SB), NOSPLIT, $0-12
 	ADD $212, R0, R3
 	VLD1 (R3), [V1.S4]
 	VEOR V1.B16, V0.B16, V0.B16
-	VCMTST V2.S4, V0.S4, V0.S4
-	VAND V4.B16, V0.B16, V0.B16
-	VORR V0.B16, V9.B16, V9.B16
-
-	// group 14: W[51+k] vs W[53+k] >> 0
-	VLD1.P 48(R2), [V2.S4, V3.S4, V4.S4]
-	ADD $204, R0, R3
-	VLD1 (R3), [V0.S4]
-	ADD $212, R0, R3
-	VLD1 (R3), [V1.S4]
-	VEOR V1.B16, V0.B16, V0.B16
-	VEOR V3.B16, V0.B16, V0.B16
-	VCMTST V2.S4, V0.S4, V0.S4
-	VAND V4.B16, V0.B16, V0.B16
-	VORR V0.B16, V10.B16, V10.B16
-
-	// group 15: W[58+k] vs W[59+k] >> 5
-	VLD1.P 48(R2), [V2.S4, V3.S4, V4.S4]
-	ADD $232, R0, R3
-	VLD1 (R3), [V0.S4]
-	ADD $236, R0, R3
-	VLD1 (R3), [V1.S4]
-	VUSHR $5, V1.S4, V1.S4
-	VEOR V1.B16, V0.B16, V0.B16
-	VEOR V3.B16, V0.B16, V0.B16
-	VCMTST V2.S4, V0.S4, V0.S4
-	VAND V4.B16, V0.B16, V0.B16
-	VORR V0.B16, V8.B16, V8.B16
-
-	// group 16: W[46+k] vs W[48+k] >> 0
-	VLD1.P 48(R2), [V2.S4, V3.S4, V4.S4]
-	ADD $184, R0, R3
-	VLD1 (R3), [V0.S4]
-	ADD $192, R0, R3
-	VLD1 (R3), [V1.S4]
-	VEOR V1.B16, V0.B16, V0.B16
-	VEOR V3.B16, V0.B16, V0.B16
-	VCMTST V2.S4, V0.S4, V0.S4
-	VAND V4.B16, V0.B16, V0.B16
-	VORR V0.B16, V9.B16, V9.B16
-
-	// group 17: W[40+k] vs W[44+k] >> 25
-	VLD1.P 48(R2), [V2.S4, V3.S4, V4.S4]
-	ADD $160, R0, R3
-	VLD1 (R3), [V0.S4]
-	ADD $176, R0, R3
-	VLD1 (R3), [V1.S4]
-	VUSHR $25, V1.S4, V1.S4
-	VEOR V1.B16, V0.B16, V0.B16
-	VCMTST V2.S4, V0.S4, V0.S4
-	VAND V4.B16, V0.B16, V0.B16
-	VORR V0.B16, V10.B16, V10.B16
-
-	// group 18: W[35+k] vs W[36+k] >> 5
-	VLD1.P 48(R2), [V2.S4, V3.S4, V4.S4]
-	ADD $140, R0, R3
-	VLD1 (R3), [V0.S4]
-	ADD $144, R0, R3
-	VLD1 (R3), [V1.S4]
-	VUSHR $5, V1.S4, V1.S4
-	VEOR V1.B16, V0.B16, V0.B16
-	VEOR V3.B16, V0.B16, V0.B16
-	VCMTST V2.S4, V0.S4, V0.S4
-	VAND V4.B16, V0.B16, V0.B16
-	VORR V0.B16, V8.B16, V8.B16
-
-	// group 19: W[38+k] vs W[40+k] >> 0
-	VLD1.P 48(R2), [V2.S4, V3.S4, V4.S4]
-	ADD $152, R0, R3
-	VLD1 (R3), [V0.S4]
-	ADD $160, R0, R3
-	VLD1 (R3), [V1.S4]
-	VEOR V1.B16, V0.B16, V0.B16
-	VEOR V3.B16, V0.B16, V0.B16
 	VCMTST V2.S4, V0.S4, V0.S4
 	VAND V4.B16, V0.B16, V0.B16
 	VORR V0.B16, V9.B16, V9.B16

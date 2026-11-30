@@ -404,13 +404,14 @@ func main() {
 	write(filepath.Join(*out, "dvmask_neon_arm64.s"), emitNEON(neon), false)
 }
 
-// The scalar and AVX2 budgets were measured on a Zen 5 core, as the ones that
-// hashed fastest. The NEON budget was not measured on hardware. It leaves
-// about as many DVs standing as the AVX2 one, and matches what sha1dc ships.
+// The budgets are the ones that hashed fastest. The scalar and AVX2 ones were
+// measured on Zen 5, and AVX2 again on Zen 4. The NEON one was swept from 6 to
+// 32 on a Neoverse runner, where 12 and 14 tied and 14 was ahead on 1 KiB and
+// 8 KiB inputs.
 const (
 	scalarBudget = 32
 	avx2Budget   = 10
-	neonBudget   = 20
+	neonBudget   = 14
 )
 
 func write(path string, src []byte, gofmt bool) {
